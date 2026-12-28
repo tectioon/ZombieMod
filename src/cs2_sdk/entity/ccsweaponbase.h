@@ -43,6 +43,15 @@ enum gear_slot_t : uint32_t
 	GEAR_SLOT_LAST = 0xc,
 };
 
+class CAttributeList
+{
+public:
+	DECLARE_SCHEMA_CLASS_INLINE(CAttributeList)
+
+	// Really a vector of CEconItemAttribute - only ever emptied, so the element type doesn't matter
+	SCHEMA_FIELD_POINTER(CUtlVector<uint32_t>, m_Attributes)
+};
+
 class CEconItemView
 {
 public:
@@ -59,6 +68,8 @@ public:
 	SCHEMA_FIELD(uint32_t, m_iItemIDLow)
 	SCHEMA_FIELD(uint32_t, m_iAccountID)
 	SCHEMA_FIELD_POINTER(char, m_szCustomName) // char m_szCustomName[161]
+	SCHEMA_FIELD(CAttributeList, m_AttributeList)
+	SCHEMA_FIELD(CAttributeList, m_NetworkedDynamicAttributes)
 };
 
 class CAttributeContainer

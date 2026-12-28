@@ -3015,6 +3015,28 @@ CON_COMMAND_F(zm_give_custom_weapon, "<userid> <classname> <model_path> [vdata_s
 		pWeapon->m_AttributeManager().m_Item().m_iItemDefinitionIndex = pInfo->m_iItemDefinitionIndex;
 	}
 
+	// For "weapon_knife" the game hands out the player's own knife from their inventory (a Butterfly with its skin, say).
+	// Without this our model went onto that knife's type, so it was held and animated wrong and could show their skin
+	// (2026-12-28, user: "players with their own knife"). Its type, item ID and skin attributes are taken off here,
+	// before any snapshot reaches a client.
+	if (bKnife && pInfo)
+	{
+		CEconItemView& item = pWeapon->m_AttributeManager().m_Item();
+		if (item.m_iItemDefinitionIndex() != pInfo->m_iItemDefinitionIndex)
+		{
+			ConMsg("zm_give_custom_weapon: userid %s has their own knife (%d), changed to %d\n", args[1], item.m_iItemDefinitionIndex(), pInfo->m_iItemDefinitionIndex);
+			char szDefIndex[8];
+			V_snprintf(szDefIndex, sizeof(szDefIndex), "%d", pInfo->m_iItemDefinitionIndex);
+			pWeapon->AcceptInput("ChangeSubclass", szDefIndex);
+			item.m_iItemDefinitionIndex = pInfo->m_iItemDefinitionIndex;
+		}
+		item.m_iItemID = 0;
+		item.m_iItemIDLow = 0;
+		item.m_iItemIDHigh = 0;
+		item.m_AttributeList().m_Attributes()->RemoveAll();
+		item.m_NetworkedDynamicAttributes().m_Attributes()->RemoveAll();
+	}
+
 	// Optional 5th arg: a weapons.vdata class of its own that frostg adds on top of <classname>
 	// (e.g. weapon_knife_flower on weapon_knife) - these have no item definition index, so the
 	// subclass is switched by name. Logged either way while it's new: whether the input takes a name
