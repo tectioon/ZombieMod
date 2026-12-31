@@ -572,7 +572,46 @@ void ZM_FakePlayerDeath(CCSPlayerController* pAttackerController, CCSPlayerContr
 	g_gameEventManager->FireEvent(pEvent, bDontBroadcast);
 }
 
-void ZM_StripAndGiveKnife(CCSPlayerPawn* pPawn)
+// Zombies fight with bare hands (2026-12-31, user): they still carry a knife, but with an empty model, so only the player
+// model's first-person arms and their swing are left. HanZombiePlague's way: karambit type (its claw-like swings), no model.
+// Zombie Killers keep a real knife - EconomyShopPlugin tells who picked one with zm_zombie_knife, before the infection or
+// respawn that puts the pick into effect. Mother zombies always have bare hands (they keep their own model over a killer's).
+CConVar<bool> g_cvarZMZombieHands("zm_zombie_hands", FCVAR_NONE, "Whether zombies have bare hands instead of a visible knife", true);
+static constexpr int KNIFE_KARAMBIT_DEF_INDEX = 507;
+static bool g_bZMKeepsKnife[MAXPLAYERS] = {};
+
+CON_COMMAND_F(zm_zombie_knife, "<player_slot> <0|1> - 1 = this player's zombie holds a visible knife (Zombie Killers), 0 = bare hands", FCVAR_SPONLY | FCVAR_LINKED_CONCOMMAND)
+{
+	if (args.ArgC() < 3)
+	{
+		ConMsg("zm_zombie_knife: usage: zm_zombie_knife <player_slot> <0|1>\n");
+		return;
+	}
+	int iSlot = V_StringToInt32(args[1], -1);
+	if (iSlot >= 0 && iSlot < MAXPLAYERS)
+		g_bZMKeepsKnife[iSlot] = V_StringToInt32(args[2], 0) != 0;
+}
+
+// Must run in the same call that gives the knife: a client builds the first-person model when the weapon is first drawn
+static void ZM_MakeBareHands(CBasePlayerWeapon* pKnife)
+{
+	char szDefIndex[8];
+	V_snprintf(szDefIndex, sizeof(szDefIndex), "%d", KNIFE_KARAMBIT_DEF_INDEX);
+	pKnife->AcceptInput("ChangeSubclass", szDefIndex);
+
+	// A player's own inventory knife (and its skin) must not come through either
+	CEconItemView& item = pKnife->m_AttributeManager().m_Item();
+	item.m_bInitialized = true;
+	item.m_iItemDefinitionIndex = KNIFE_KARAMBIT_DEF_INDEX;
+	item.m_iItemID = 0;
+	item.m_iItemIDLow = 0;
+	item.m_iItemIDHigh = 0;
+	item.m_AttributeList().m_Attributes()->RemoveAll();
+	item.m_NetworkedDynamicAttributes().m_Attributes()->RemoveAll();
+	pKnife->SetModel("");
+}
+
+void ZM_StripAndGiveKnife(CCSPlayerPawn* pPawn, bool bMotherZombie = false)
 {
 	CCSPlayer_ItemServices* pItemServices = pPawn->m_pItemServices();
 	CCSPlayer_WeaponServices* pWeaponServices = pPawn->m_pWeaponServices();
@@ -586,7 +625,13 @@ void ZM_StripAndGiveKnife(CCSPlayerPawn* pPawn)
 
 	if (pPawn->m_iTeamNum == CS_TEAM_T)
 	{
-		pItemServices->GiveNamedItem("weapon_knife_t");
+		CBasePlayerWeapon* pKnife = pItemServices->GiveNamedItem("weapon_knife_t");
+		CCSPlayerController* pController = pPawn->GetOriginalController();
+		int iSlot = pController ? pController->GetPlayerSlot() : -1;
+		bool bKeepsKnife = !bMotherZombie && iSlot >= 0 && iSlot < MAXPLAYERS && g_bZMKeepsKnife[iSlot];
+
+		if (pKnife && g_cvarZMZombieHands.Get() && !bKeepsKnife)
+			ZM_MakeBareHands(pKnife);
 	}
 	else if (pPawn->m_iTeamNum == CS_TEAM_CT)
 	{
@@ -777,7 +822,7 @@ void ZM_InfectMotherZombie(CCSPlayerController* pVictimController, std::vector<S
 
 	ZM_FakePlayerDeath(pVictimController, pVictimController, "knife", true); // not sent to clients
 
-	ZM_StripAndGiveKnife(pVictimPawn);
+	ZM_StripAndGiveKnife(pVictimPawn, true);
 
 	// pick random spawn point
 	if (g_cvarZMInfectSpawnType.Get() == (int)EZMSpawnType::ZM_RESPAWN)
