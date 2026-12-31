@@ -125,6 +125,8 @@ CConVar<int> g_cvarZMInfectCountdownSeconds("zm_infect_countdown_seconds", FCVAR
 
 CConVar<int> g_cvarZMInfectSpawnMinCountReq("zm_infect_min_count_req", FCVAR_NONE, "Minimum amount of Players required to spawn Mother Zombies at round start", 2, true, 0, false, 0);
 
+static constexpr const char* ZM_BARE_HANDS_MODEL = "weapons/models/frostg/zm_bare_hands/zm_bare_hands.vmdl";
+
 void ZM_Precache(IEntityResourceManifest* pResourceManifest)
 {
 	g_pZRPlayerClassManager->LoadPlayerClass(EZRGameMode::GAMEMODE_ZM);
@@ -134,6 +136,9 @@ void ZM_Precache(IEntityResourceManifest* pResourceManifest)
 	pResourceManifest->AddResource(g_cvarZMZombieWinOverlayParticle.Get().String());
 
 	pResourceManifest->AddResource("soundevents/soundevents_zr.vsndevts");
+
+	// The zombies' invisible knife (see ZM_MakeBareHands)
+	pResourceManifest->AddResource(ZM_BARE_HANDS_MODEL);
 
 	// ZMBIO ASSETS freeze grenade ice cube, shown on frozen zombies (see ZM_DecoyExploded)
 	pResourceManifest->AddResource("weapons/models/net4all/freeze_grenade/ice_cube/ice_cube.vmdl");
@@ -572,12 +577,14 @@ void ZM_FakePlayerDeath(CCSPlayerController* pAttackerController, CCSPlayerContr
 	g_gameEventManager->FireEvent(pEvent, bDontBroadcast);
 }
 
-// Zombies fight with bare hands (2026-12-31, user): they still carry a knife, but with an empty model, so only the player
-// model's first-person arms and their swing are left. HanZombiePlague's way: karambit type (its claw-like swings), no model.
+// Zombies fight with bare hands (2026-12-31, user): they still carry a knife, but an invisible one, so only the player model's
+// first-person arms and their swing are left. The invisible model's skeleton (zm_bare_hands_open_right) picks our own first-person
+// graph in frostg: the karambit's claw-like swings with the right fingers open like the left ones. The first version (karambit type
+// with an empty model) showed a fist around a knife that wasn't there.
 // Zombie Killers keep a real knife - EconomyShopPlugin tells who picked one with zm_zombie_knife, before the infection or
 // respawn that puts the pick into effect. Mother zombies always have bare hands (they keep their own model over a killer's).
 CConVar<bool> g_cvarZMZombieHands("zm_zombie_hands", FCVAR_NONE, "Whether zombies have bare hands instead of a visible knife", true);
-static constexpr int KNIFE_KARAMBIT_DEF_INDEX = 507;
+static constexpr int KNIFE_DEF_INDEX = 42; // weapon_knife, what the shop's Katana (the same kind of model) runs on
 static bool g_bZMKeepsKnife[MAXPLAYERS] = {};
 
 CON_COMMAND_F(zm_zombie_knife, "<player_slot> <0|1> - 1 = this player's zombie holds a visible knife (Zombie Killers), 0 = bare hands", FCVAR_SPONLY | FCVAR_LINKED_CONCOMMAND)
@@ -596,19 +603,19 @@ CON_COMMAND_F(zm_zombie_knife, "<player_slot> <0|1> - 1 = this player's zombie h
 static void ZM_MakeBareHands(CBasePlayerWeapon* pKnife)
 {
 	char szDefIndex[8];
-	V_snprintf(szDefIndex, sizeof(szDefIndex), "%d", KNIFE_KARAMBIT_DEF_INDEX);
+	V_snprintf(szDefIndex, sizeof(szDefIndex), "%d", KNIFE_DEF_INDEX);
 	pKnife->AcceptInput("ChangeSubclass", szDefIndex);
 
 	// A player's own inventory knife (and its skin) must not come through either
 	CEconItemView& item = pKnife->m_AttributeManager().m_Item();
 	item.m_bInitialized = true;
-	item.m_iItemDefinitionIndex = KNIFE_KARAMBIT_DEF_INDEX;
+	item.m_iItemDefinitionIndex = KNIFE_DEF_INDEX;
 	item.m_iItemID = 0;
 	item.m_iItemIDLow = 0;
 	item.m_iItemIDHigh = 0;
 	item.m_AttributeList().m_Attributes()->RemoveAll();
 	item.m_NetworkedDynamicAttributes().m_Attributes()->RemoveAll();
-	pKnife->SetModel("");
+	pKnife->SetModel(ZM_BARE_HANDS_MODEL);
 }
 
 void ZM_StripAndGiveKnife(CCSPlayerPawn* pPawn, bool bMotherZombie = false)
